@@ -5,12 +5,8 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class UsersFormDto {
-
-    private String nickname;
+public class UserLoginDto {
 
     private String email;
-
     private String password;
-
 }

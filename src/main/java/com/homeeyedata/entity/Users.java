@@ -1,7 +1,7 @@
 package com.homeeyedata.entity;
 
 import com.homeeyedata.constant.Role;
-import com.homeeyedata.dto.UsersFormDto;
+import com.homeeyedata.dto.UserFormDto;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -52,12 +52,12 @@ public class Users {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public static Users createUser(UsersFormDto usersFormDto, PasswordEncoder passwordEncoder){
+    public static Users createUser(UserFormDto userFormDto, PasswordEncoder passwordEncoder){
         Users users = new Users();
 
-        users.setNickname(usersFormDto.getNickname());
-        users.setEmail(usersFormDto.getEmail());
-        String password = passwordEncoder.encode(usersFormDto.getPassword());
+        users.setNickname(userFormDto.getNickname());
+        users.setEmail(userFormDto.getEmail());
+        String password = passwordEncoder.encode(userFormDto.getPassword());
         users.setPassword(password);
         users.setRole(Role.USER);
 

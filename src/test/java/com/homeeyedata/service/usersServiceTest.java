@@ -1,6 +1,6 @@
 package com.homeeyedata.service;
 
-import com.homeeyedata.dto.UsersFormDto;
+import com.homeeyedata.dto.UserFormDto;
 import com.homeeyedata.entity.Users;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,17 +20,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class usersServiceTest {
 
     @Autowired
-    UsersService usersService;
+    UserService userService;
 
     @Autowired
     PasswordEncoder passwordEncoder;
 
     public Users createMember(){
-        UsersFormDto usersFormDto = new UsersFormDto();
-        usersFormDto.setNickname("test");
-        usersFormDto.setEmail("livewire0320@gmail.com");
-        usersFormDto.setPassword("aaop9541!@");
-        return Users.createUser(usersFormDto, passwordEncoder);
+        UserFormDto userFormDto = new UserFormDto();
+        userFormDto.setNickname("test");
+        userFormDto.setEmail("livewire0320@gmail.com");
+        userFormDto.setPassword("aaop9541!@");
+        return Users.createUser(userFormDto, passwordEncoder);
     }
 
     @Test
@@ -38,7 +38,7 @@ class usersServiceTest {
     @Rollback(false)
     public void saveUserTest(){
         Users users = createMember();
-        Users saveUser = usersService.saveUser(users);
+        Users saveUser = userService.saveUser(users);
 
         assertEquals(users.getEmail(),saveUser.getEmail());
         assertEquals(users.getNickname(),saveUser.getNickname());
@@ -51,10 +51,10 @@ class usersServiceTest {
     public void saveDuplicateUserTest(){
         Users users1 = createMember();
         Users users2 = createMember();
-        usersService.saveUser(users1);
+        userService.saveUser(users1);
 
         Throwable e = assertThrows(IllegalStateException.class,()->{
-            usersService.saveUser(users2);});
+            userService.saveUser(users2);});
         assertEquals("이미 가입된 회원입니다.",e.getMessage());
     }
 }

@@ -1,41 +1,78 @@
 package com.homeeyedata.config;
+
+import com.homeeyedata.security.JwtAuthenticationFilter;
+import com.homeeyedata.security.JwtTokenProvider;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy; // 추가됨
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-@Configuration // 스프링의 설정 클래스임을 명시
+import java.util.Arrays;
+
+@Configuration
 @EnableWebSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
+
+    private final JwtTokenProvider jwtTokenProvider;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 
         http
-                // REST API 서버는 세션(Session) 기반 인증을 사용하지 않고 상태를 유지하지 않으므로 CSRF 보호를 비활성화합니다.
+                // 1. CORS 허용 설정
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+
+                // 2. CSRF 보호 비활성화 (REST API의 표준)
                 .csrf(csrf -> csrf.disable())
 
-                // HTTP 요청에 대한 권한 설정
-                .authorizeHttpRequests(auth -> auth
-                        // 회원가입 API("/users/new" 등)는 외부에서 권한 없이 데이터를 보낼 수 있어야 하므로 접근을 허용(permitAll)합니다.
-                        .requestMatchers("/users/**").permitAll()
+                // 3. ✨핵심 추가: 스프링 시큐리티가 세션을 생성하지 않도록 무상태(Stateless) 설정
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
 
-                        // 그 외의 API 요청이 생긴다면 인증된 사용자(또는 서버)만 접근하도록 설정합니다.
+                // 4. HTTP 요청에 대한 권한 설정
+                .authorizeHttpRequests(auth -> auth
+                        // 회원가입, 로그인 API는 누구나 접근 가능해야 함
+                        .requestMatchers("/users/**").permitAll()
+                        // 그 외의 API는 인증된 사용자(JWT 토큰을 가진 사람)만 접근 가능
                         .anyRequest().authenticated()
-                );
+                )
+
+                 // ✨ 핵심: 스프링 시큐리티의 기본 인증 필터 앞에 우리가 만든 JWT 필터를 먼저 실행하도록 설정!
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
+                UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
-    /**
-     * UsersController 등에서 @Autowired로 주입받아 사용할 수 있도록
-     * BCryptPasswordEncoder를 스프링 빈(Bean)으로 등록합니다.
-     */
+    // CORS 세부 설정 빈 (기존 코드와 완벽히 동일하여 유지)
     @Bean
-    public PasswordEncoder passwordEncoder(){
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        configuration.setAllowedOrigins(Arrays.asList("http://localhost:8080"));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+
+        return source;
+    }
+
+    // 비밀번호 암호화 빈 (기존 코드 유지)
+    @Bean
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 }
