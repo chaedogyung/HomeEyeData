@@ -8,36 +8,46 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import java.util.Collections;
+import org.springframework.security.core.userdetails.User;
+
 @Service
 @Transactional
 @RequiredArgsConstructor
-public class UserService {
+public class UserService implements UserDetailsService {
 
     private final UsersRepository usersRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public Users saveUser(Users users){
+    public Users saveUser(Users users) {
         validateDuplicateUsers(users);
         return usersRepository.save(users);
     }
 
-    private void validateDuplicateUsers(Users users){
+    private void validateDuplicateUsers(Users users) {
         Users findUser = usersRepository.findByEmail(users.getEmail());
-        if(findUser != null){
+        if (findUser != null) {
             throw new IllegalStateException("이미 가입된 회원입니다.");
         }
 
     }
 
-    // 로그인 검증 로직 추가
-// 로그인 검증 로직 추가
-    public boolean login(UserLoginDto loginDto) {
-        Users findUser = usersRepository.findByEmail(loginDto.getEmail());
-
-        // 회원이 존재하지 않거나 비밀번호가 일치하지 않으면 false 반환
-        if (findUser == null) {
-            return false;
+    // userDetail인터페이스가 요구하는 메서드를 구현 (오버라이드)
+    @Override
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        Users user = usersRepository.findByEmail(email);
+        if (user == null) {
+            throw new UsernameNotFoundException("사용자를 찾을 수 없습니다: " + email);
         }
-        return passwordEncoder.matches(loginDto.getPassword(), findUser.getPassword());
+        // 스프링 시큐리티의 UserDetails 객체로 변환하여 리턴
+        // Users 엔티티와 다른 것이다.
+        return new User(
+                user.getEmail(),
+                user.getPassword(),
+                Collections.singleton(new SimpleGrantedAuthority("ROLE_USER")));
     }
 }

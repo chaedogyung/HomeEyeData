@@ -1,0 +1,12 @@
+package com.homeeyedata.repository;
+
+import com.homeeyedata.entity.UserDevice;
+import com.homeeyedata.entity.Users;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.List;
+import java.util.Optional;
+
+public interface UserDeviceRepository extends JpaRepository<UserDevice, Long> {
+    List<UserDevice> findByUsers(Users users);
+    Optional<UserDevice> findByDeviceId(String deviceId);
+}
