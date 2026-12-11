@@ -1,5 +1,6 @@
 package com.homeeyedata.service;
 
+import com.homeeyedata.constant.DeviceRole;
 import com.homeeyedata.dto.DeviceDto;
 import com.homeeyedata.dto.DeviceRegisterDto;
 import com.homeeyedata.entity.UserDevice;
@@ -27,12 +28,38 @@ public class DeviceService {
         if (users == null) {
             throw new IllegalArgumentException("User not found");
         }
+        if (dto.getDeviceId() == null || dto.getDeviceId().isBlank()) {
+            throw new IllegalArgumentException("Device ID is required");
+        }
+
+        // 뷰어(MONITOR)는 계정당 1대의 기기에서만 등록 가능하도록 제한
+        if (dto.getDeviceRole() == DeviceRole.MONITOR) {
+            List<UserDevice> otherViewers = userDeviceRepository
+                    .findByUsersAndDeviceRole(users, DeviceRole.MONITOR)
+                    .stream()
+                    .filter(d -> !d.getDeviceId().equals(dto.getDeviceId()))
+                    .collect(Collectors.toList());
+
+            if (!otherViewers.isEmpty()) {
+                if (dto.isForceReplace()) {
+                    userDeviceRepository.deleteAll(otherViewers);
+                    userDeviceRepository.flush();
+                } else {
+                    String names = otherViewers.stream()
+                            .map(UserDevice::getDeviceName)
+                            .collect(Collectors.joining(", "));
+                    throw new IllegalStateException(
+                            "이미 뷰어로 등록된 기기(" + names + ")가 있습니다. 뷰어는 1대의 기기에서만 등록할 수 있습니다."
+                    );
+                }
+            }
+        }
 
         Optional<UserDevice> existingDeviceOpt = userDeviceRepository.findByDeviceId(dto.getDeviceId());
-        
+
         if (existingDeviceOpt.isPresent()) {
             UserDevice existingDevice = existingDeviceOpt.get();
-            // Update role if changed
+            existingDevice.setUsers(users);
             existingDevice.setDeviceRole(dto.getDeviceRole());
             existingDevice.setDeviceName(dto.getDeviceName());
         } else {
@@ -43,6 +70,17 @@ public class DeviceService {
             newDevice.setDeviceRole(dto.getDeviceRole());
             userDeviceRepository.save(newDevice);
         }
+    }
+
+    public void deleteDevice(String email, String deviceId) {
+        Users users = usersRepository.findByEmail(email);
+        if (users == null) {
+            throw new IllegalArgumentException("User not found");
+        }
+
+        UserDevice device = userDeviceRepository.findByDeviceIdAndUsers(deviceId, users)
+                .orElseThrow(() -> new IllegalArgumentException("등록된 기기를 찾을 수 없습니다."));
+        userDeviceRepository.delete(device);
     }
 
     @Transactional(readOnly = true)

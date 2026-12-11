@@ -10,4 +10,5 @@ public class DeviceRegisterDto {
     private String deviceId;
     private String deviceName;
     private DeviceRole deviceRole;
+    private boolean forceReplace;
 }

@@ -30,6 +30,8 @@ public class DeviceController {
         try {
             deviceService.registerDevice(email, dto);
             return new ResponseEntity<>("Success", HttpStatus.OK);
+        } catch (IllegalStateException e) {
+            return new ResponseEntity<>(e.getMessage(), HttpStatus.CONFLICT);
         } catch (Exception e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
@@ -67,6 +69,25 @@ public class DeviceController {
             return deviceService.findMyDevice(email, deviceId)
                     .<ResponseEntity<?>>map(dto -> new ResponseEntity<>(dto, HttpStatus.OK))
                     .orElseGet(() -> new ResponseEntity<>("Not registered", HttpStatus.NOT_FOUND));
+        } catch (Exception e) {
+            return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    /**
+     * 로그인한 계정에 등록된 특정 기기를 삭제(등록 해제)합니다.
+     */
+    @DeleteMapping("/{deviceId}")
+    public ResponseEntity<String> deleteMyDevice(@PathVariable String deviceId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
+            return new ResponseEntity<>("Unauthorized", HttpStatus.UNAUTHORIZED);
+        }
+
+        String email = auth.getName();
+        try {
+            deviceService.deleteDevice(email, deviceId);
+            return new ResponseEntity<>("Deleted", HttpStatus.OK);
         } catch (Exception e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
