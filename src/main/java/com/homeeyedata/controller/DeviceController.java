@@ -50,4 +50,25 @@ public class DeviceController {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
     }
+
+    /**
+     * 현재 기기(deviceId)가 로그인한 계정에 이미 등록되어 있는지 확인합니다.
+     * 등록됨 → 200 + DeviceDto, 미등록 → 404
+     */
+    @GetMapping("/{deviceId}")
+    public ResponseEntity<?> getMyDevice(@PathVariable String deviceId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
+            return new ResponseEntity<>("Unauthorized", HttpStatus.UNAUTHORIZED);
+        }
+
+        String email = auth.getName();
+        try {
+            return deviceService.findMyDevice(email, deviceId)
+                    .<ResponseEntity<?>>map(dto -> new ResponseEntity<>(dto, HttpStatus.OK))
+                    .orElseGet(() -> new ResponseEntity<>("Not registered", HttpStatus.NOT_FOUND));
+        } catch (Exception e) {
+            return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
+        }
+    }
 }

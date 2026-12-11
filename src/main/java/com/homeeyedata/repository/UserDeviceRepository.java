@@ -9,4 +9,5 @@ import java.util.Optional;
 public interface UserDeviceRepository extends JpaRepository<UserDevice, Long> {
     List<UserDevice> findByUsers(Users users);
     Optional<UserDevice> findByDeviceId(String deviceId);
+    Optional<UserDevice> findByDeviceIdAndUsers(String deviceId, Users users);
 }
