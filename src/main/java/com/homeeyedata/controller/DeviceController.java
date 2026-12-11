@@ -1,6 +1,7 @@
 package com.homeeyedata.controller;
 
 import com.homeeyedata.dto.DeviceDto;
+import com.homeeyedata.dto.DeviceLookupDto;
 import com.homeeyedata.dto.DeviceRegisterDto;
 import com.homeeyedata.service.DeviceService;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,7 @@ public class DeviceController {
         }
     }
 
-    @GetMapping
+    @PostMapping("/list")
     public ResponseEntity<?> getUserDevices() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
@@ -57,16 +58,20 @@ public class DeviceController {
      * 현재 기기(deviceId)가 로그인한 계정에 이미 등록되어 있는지 확인합니다.
      * 등록됨 → 200 + DeviceDto, 미등록 → 404
      */
-    @GetMapping("/{deviceId}")
-    public ResponseEntity<?> getMyDevice(@PathVariable String deviceId) {
+    @PostMapping("/check")
+    public ResponseEntity<?> getMyDevice(@RequestBody DeviceLookupDto lookupDto) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
             return new ResponseEntity<>("Unauthorized", HttpStatus.UNAUTHORIZED);
         }
 
+        if (lookupDto == null || lookupDto.getDeviceId() == null || lookupDto.getDeviceId().isBlank()) {
+            return new ResponseEntity<>("Device ID is required", HttpStatus.BAD_REQUEST);
+        }
+
         String email = auth.getName();
         try {
-            return deviceService.findMyDevice(email, deviceId)
+            return deviceService.findMyDevice(email, lookupDto.getDeviceId())
                     .<ResponseEntity<?>>map(dto -> new ResponseEntity<>(dto, HttpStatus.OK))
                     .orElseGet(() -> new ResponseEntity<>("Not registered", HttpStatus.NOT_FOUND));
         } catch (Exception e) {
@@ -77,16 +82,20 @@ public class DeviceController {
     /**
      * 로그인한 계정에 등록된 특정 기기를 삭제(등록 해제)합니다.
      */
-    @DeleteMapping("/{deviceId}")
-    public ResponseEntity<String> deleteMyDevice(@PathVariable String deviceId) {
+    @PostMapping("/delete")
+    public ResponseEntity<String> deleteMyDevice(@RequestBody DeviceLookupDto lookupDto) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
             return new ResponseEntity<>("Unauthorized", HttpStatus.UNAUTHORIZED);
         }
 
+        if (lookupDto == null || lookupDto.getDeviceId() == null || lookupDto.getDeviceId().isBlank()) {
+            return new ResponseEntity<>("Device ID is required", HttpStatus.BAD_REQUEST);
+        }
+
         String email = auth.getName();
         try {
-            deviceService.deleteDevice(email, deviceId);
+            deviceService.deleteDevice(email, lookupDto.getDeviceId());
             return new ResponseEntity<>("Deleted", HttpStatus.OK);
         } catch (Exception e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
