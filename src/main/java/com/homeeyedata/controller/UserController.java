@@ -1,9 +1,10 @@
 package com.homeeyedata.controller;
 
+import com.homeeyedata.dto.RefreshTokenRequestDto;
 import com.homeeyedata.dto.UserLoginDto;
 import com.homeeyedata.dto.UserFormDto;
 import com.homeeyedata.entity.Users;
-import com.homeeyedata.security.JwtTokenProvider;
+import com.homeeyedata.service.UserRefreshTokenService;
 import com.homeeyedata.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,7 @@ public class UserController {
 
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
-    private final JwtTokenProvider jwtTokenProvider; // JWT 생성기 주입
+    private final UserRefreshTokenService userRefreshTokenService;
     private final AuthenticationManager authenticationManager; // 시큐리티 인증 매니저 주입
 
     @PostMapping(value = "/new")
@@ -51,35 +52,52 @@ public class UserController {
             Users users = Users.createUser(userFormDto, passwordEncoder);
             userService.saveUser(users);
 
-            return new ResponseEntity<>("회원가입이 성곡적으로 완료되었습니다.", HttpStatus.CREATED);
+            return new ResponseEntity<>("회원가입이 성공적으로 완료되었습니다.", HttpStatus.CREATED);
         } catch (IllegalStateException e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
     }
 
-    // 로그인API추가
+    // 로그인 API (기기별 리프레시 토큰 DB 저장 + jti 연동 액세스 JWT 발급)
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(@RequestBody UserLoginDto loginDto) {
         try {
-            // 1. 스프링 시큐리티를 통한 인증 시도 (UserService의 loadUserByUsername이 자동 호출됨)
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(loginDto.getEmail(), loginDto.getPassword()));
 
-            // 2. 인증 성공 시 이메일을 기반으로 JWT 토큰 생성
-            String token = jwtTokenProvider.createToken(authentication.getName());
+            UserRefreshTokenService.TokenPair pair = userRefreshTokenService.issueTokens(
+                    authentication.getName(),
+                    loginDto.getDeviceId(),
+                    loginDto.getClientIp()
+            );
 
-            // 3. JSON 형태로 응답하기 위해 Map에 담기
             Map<String, String> response = new HashMap<>();
-            response.put("token", token);
+            response.put("token", pair.accessToken());
+            response.put("refreshToken", pair.refreshToken());
             response.put("message", "로그인 성공");
 
             return new ResponseEntity<>(response, HttpStatus.OK);
 
         } catch (AuthenticationException e) {
-            // 인증 실패 시 (비밀번호 틀림 등)
             Map<String, String> errorResponse = new HashMap<>();
             errorResponse.put("message", "이메일 또는 비밀번호가 일치하지 않습니다.");
             return new ResponseEntity<>(errorResponse, HttpStatus.UNAUTHORIZED);
         }
+    }
+
+    // 리프레시 토큰 회전(Rotation) 및 액세스 토큰 재발급 API
+    @PostMapping("/refresh")
+    public ResponseEntity<Map<String, String>> refresh(@RequestBody RefreshTokenRequestDto dto) {
+        if (dto == null || dto.getRefreshToken() == null || dto.getRefreshToken().isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "유효하지 않은 리프레시 토큰입니다."));
+        }
+        return userRefreshTokenService.rotateTokens(dto.getRefreshToken(), dto.getDeviceId(), dto.getClientIp())
+                .map(pair -> ResponseEntity.ok(Map.of(
+                        "token", pair.accessToken(),
+                        "refreshToken", pair.refreshToken()
+                )))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "만료되었거나 로그아웃된 토큰입니다.")));
     }
 }
