@@ -1,4 +1,5 @@
 package com.homeeyedata.security;
+import com.homeeyedata.service.UserRefreshTokenService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -6,39 +7,37 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.ArrayList;
 
-@Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final UserRefreshTokenService userRefreshTokenService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        // 1. 프론트엔드가 보낸 요청 헤더에서 JWT 토큰을 빼옵니다.
+        // 1. 요청 헤더에서 JWT 액세스 토큰 추출
         String token = resolveToken(request);
 
-        //2. 토큰이 존재하고, 유효성 검사를 통과했다면?
-        if(token != null && jwtTokenProvider.validateToken(token)){
-            //토큰 안에 들어있던 이메일을 꺼냅니다.
-            String email = jwtTokenProvider.getUserEmail(token);
-
-            //3. 스프링 시큐리티에게 "이 사람은 검문소를 통과한 정상적인 회원이다" 라고 인증 도장을 찍어줍니다.\
-            // (세번째 인자는 권한(Role) 리스트인데, 현재는 단순화를 위해 빈 리스트를 넣습니다.)
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(email, null, new ArrayList<>());
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+        // 2. 서명/만료 검증 + 서버 DB(user_refresh_token)의 즉시 무효화(revoked) 여부 확인
+        if (token != null && jwtTokenProvider.validateToken(token)) {
+            String jti = jwtTokenProvider.getTokenId(token);
+            if (userRefreshTokenService.isAccessTokenActive(jti)) {
+                String email = jwtTokenProvider.getUserEmail(token);
+                UsernamePasswordAuthenticationToken authentication =
+                        new UsernamePasswordAuthenticationToken(email, null, new ArrayList<>());
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            }
         }
 
-        //검문이 끝났으니 다음 필터(또는 컨트롤러)로 요청을 그대로 통과시킵니다.
+        // 3. 다음 필터로 요청 전달
         filterChain.doFilter(request, response);
     }
 
