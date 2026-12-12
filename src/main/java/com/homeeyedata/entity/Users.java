@@ -2,6 +2,7 @@ package com.homeeyedata.entity;
 
 import com.homeeyedata.constant.Role;
 import com.homeeyedata.dto.UserFormDto;
+import com.homeeyedata.security.XssDecode;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -9,9 +10,20 @@ import lombok.ToString;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
+/**
+ * HomeEye 사용자 계정 테이블({@code users}) 엔티티입니다.
+ * - 이메일 유니크 제약({@code uk_users_email})을 명시하고 시간 컬럼을 {@code DATETIME} 으로 통일했습니다.
+ * - 회원 생성 시 닉네임·이메일에 {@link XssDecode#cleanXss(String)} 를 적용하여 Stored XSS 를 차단합니다.
+ */
 @Entity
-@Table(name = "users") // 이전에 설계한 MySQL DDL 테이블명과 일치시킴 (예약어 방지)
+@Table(
+        name = "users",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_users_email", columnNames = "email")
+        }
+)
 @Getter
 @Setter
 @ToString
@@ -25,38 +37,40 @@ public class Users {
     @Column(nullable = false, length = 50)
     private String nickname;
 
-    @Column(nullable = false, unique = true, length = 100)
+    @Column(nullable = false, length = 100)
     private String email;
 
     @Column(nullable = false, length = 255)
     private String password;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private Role role;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "DATETIME")
     private LocalDateTime createdAt; // 가입 일시
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "updated_at", nullable = false, columnDefinition = "DATETIME")
     private LocalDateTime updatedAt; // 정보 수정 일시
 
     // Hibernate 어노테이션 대신 순수 JPA 스펙을 사용하여 시간 자동 기록
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-        this.updatedAt = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        this.createdAt = now;
+        this.updatedAt = now;
     }
 
     @PreUpdate
     protected void onUpdate() {
-        this.updatedAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
     }
 
     public static Users createUser(UserFormDto userFormDto, PasswordEncoder passwordEncoder){
         Users users = new Users();
 
-        users.setNickname(userFormDto.getNickname());
-        users.setEmail(userFormDto.getEmail());
+        users.setNickname(XssDecode.cleanXss(userFormDto.getNickname()));
+        users.setEmail(XssDecode.cleanXss(userFormDto.getEmail()));
         String password = passwordEncoder.encode(userFormDto.getPassword());
         users.setPassword(password);
         users.setRole(Role.USER);
