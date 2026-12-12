@@ -7,6 +7,7 @@ import com.homeeyedata.entity.UserDevice;
 import com.homeeyedata.entity.Users;
 import com.homeeyedata.repository.UserDeviceRepository;
 import com.homeeyedata.repository.UsersRepository;
+import com.homeeyedata.security.XssDecode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class DeviceService {
 
     private final UserDeviceRepository userDeviceRepository;
     private final UsersRepository usersRepository;
+    private final UserRefreshTokenService userRefreshTokenService;
 
     public void registerDevice(String email, DeviceRegisterDto dto) {
         Users users = usersRepository.findByEmail(email);
@@ -30,6 +32,11 @@ public class DeviceService {
         }
         if (dto.getDeviceId() == null || dto.getDeviceId().isBlank()) {
             throw new IllegalArgumentException("Device ID is required");
+        }
+
+        String safeDeviceName = XssDecode.cleanXss(dto.getDeviceName());
+        if (safeDeviceName == null || safeDeviceName.isBlank()) {
+            throw new IllegalArgumentException("유효한 기기 이름을 입력해 주세요.");
         }
 
         // 뷰어(MONITOR)는 계정당 1대의 기기에서만 등록 가능하도록 제한
@@ -46,7 +53,7 @@ public class DeviceService {
                     userDeviceRepository.flush();
                 } else {
                     String names = otherViewers.stream()
-                            .map(UserDevice::getDeviceName)
+                            .map(d -> XssDecode.decodeSafe(d.getDeviceName()))
                             .collect(Collectors.joining(", "));
                     throw new IllegalStateException(
                             "이미 뷰어로 등록된 기기(" + names + ")가 있습니다. 뷰어는 1대의 기기에서만 등록할 수 있습니다."
@@ -61,12 +68,12 @@ public class DeviceService {
             UserDevice existingDevice = existingDeviceOpt.get();
             existingDevice.setUsers(users);
             existingDevice.setDeviceRole(dto.getDeviceRole());
-            existingDevice.setDeviceName(dto.getDeviceName());
+            existingDevice.setDeviceName(safeDeviceName);
         } else {
             UserDevice newDevice = new UserDevice();
             newDevice.setUsers(users);
             newDevice.setDeviceId(dto.getDeviceId());
-            newDevice.setDeviceName(dto.getDeviceName());
+            newDevice.setDeviceName(safeDeviceName);
             newDevice.setDeviceRole(dto.getDeviceRole());
             userDeviceRepository.save(newDevice);
         }
@@ -80,6 +87,7 @@ public class DeviceService {
 
         UserDevice device = userDeviceRepository.findByDeviceIdAndUsers(deviceId, users)
                 .orElseThrow(() -> new IllegalArgumentException("등록된 기기를 찾을 수 없습니다."));
+        userRefreshTokenService.revokeDeviceTokens(email, deviceId);
         userDeviceRepository.delete(device);
     }
 
@@ -94,7 +102,7 @@ public class DeviceService {
         return devices.stream().map(d -> {
             DeviceDto dto = new DeviceDto();
             dto.setDeviceId(d.getDeviceId());
-            dto.setDeviceName(d.getDeviceName());
+            dto.setDeviceName(XssDecode.decodeSafe(d.getDeviceName()));
             dto.setDeviceRole(d.getDeviceRole());
             dto.setStatus("UNKNOWN");
             return dto;
@@ -115,7 +123,7 @@ public class DeviceService {
         return userDeviceRepository.findByDeviceIdAndUsers(deviceId, users).map(d -> {
             DeviceDto dto = new DeviceDto();
             dto.setDeviceId(d.getDeviceId());
-            dto.setDeviceName(d.getDeviceName());
+            dto.setDeviceName(XssDecode.decodeSafe(d.getDeviceName()));
             dto.setDeviceRole(d.getDeviceRole());
             dto.setStatus("UNKNOWN");
             return dto;
