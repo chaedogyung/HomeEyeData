@@ -2,6 +2,7 @@ package com.homeeyedata.config;
 
 import com.homeeyedata.security.JwtAuthenticationFilter;
 import com.homeeyedata.security.JwtTokenProvider;
+import com.homeeyedata.service.UserRefreshTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +27,7 @@ import java.util.Arrays;
 public class SecurityConfig {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final UserRefreshTokenService userRefreshTokenService;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -44,14 +46,14 @@ public class SecurityConfig {
 
                 // 4. HTTP 요청에 대한 권한 설정
                 .authorizeHttpRequests(auth -> auth
-                        // 회원가입, 로그인 API는 누구나 접근 가능해야 함
+                        // 회원가입, 로그인, 리프레시 토큰 재발급 API는 누구나 접근 가능
                         .requestMatchers("/users/**").permitAll()
-                        // 그 외의 API는 인증된 사용자(JWT 토큰을 가진 사람)만 접근 가능
+                        // 그 외의 API는 인증된 사용자(유효한 JWT 토큰을 가진 사람)만 접근 가능
                         .anyRequest().authenticated()
                 )
 
                  // ✨ 핵심: 스프링 시큐리티의 기본 인증 필터 앞에 우리가 만든 JWT 필터를 먼저 실행하도록 설정!
-                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider),
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, userRefreshTokenService),
                 UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
