@@ -11,8 +11,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class DeviceAccessLogDto {
-    /** 로그 PK 식별자 */
-    private Long id;
+    /** 로그 PK 식별자 (암호학적 난수 기반 불투명 ID) */
+    private String id;
     /** 이벤트 발생 시점의 정제된 기기명 스냅샷 */
     private String deviceName;
     /** 이벤트 유형 */
