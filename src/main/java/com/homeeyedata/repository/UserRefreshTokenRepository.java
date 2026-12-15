@@ -11,7 +11,7 @@ import java.util.Optional;
 /**
  * 기기별 리프레시 토큰({@code user_refresh_token}) 및 액세스 JWT jti 무효화 상태 관리 리포지토리입니다.
  */
-public interface UserRefreshTokenRepository extends JpaRepository<UserRefreshToken, Long> {
+public interface UserRefreshTokenRepository extends JpaRepository<UserRefreshToken, String> {
     /** SHA-256 해시된 리프레시 토큰으로 토큰 레코드를 조회합니다 (회전 재발급·로그아웃용). */
     Optional<UserRefreshToken> findByTokenHash(String tokenHash);
 
