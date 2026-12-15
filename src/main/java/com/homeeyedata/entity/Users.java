@@ -2,6 +2,7 @@ package com.homeeyedata.entity;
 
 import com.homeeyedata.constant.Role;
 import com.homeeyedata.dto.UserFormDto;
+import com.homeeyedata.security.SecureIdGenerator;
 import com.homeeyedata.security.XssDecode;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -30,9 +31,8 @@ import java.time.temporal.ChronoUnit;
 public class Users {
 
     @Id
-    @Column(name="id") // DDL과 동일하게 id로 통일 (또는 member_id 유지 가능)
-    @GeneratedValue(strategy = GenerationType.IDENTITY) // MySQL AUTO_INCREMENT 사용을 위해 IDENTITY로 변경
-    private Long id;
+    @Column(name = "id", nullable = false, updatable = false, length = 36, columnDefinition = "CHAR(36)")
+    private String id;
 
     @Column(nullable = false, length = 50)
     private String nickname;
@@ -56,6 +56,9 @@ public class Users {
     // Hibernate 어노테이션 대신 순수 JPA 스펙을 사용하여 시간 자동 기록
     @PrePersist
     protected void onCreate() {
+        if (this.id == null || this.id.isBlank()) {
+            this.id = SecureIdGenerator.newUserId();
+        }
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         this.createdAt = now;
         this.updatedAt = now;
