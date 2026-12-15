@@ -1,38 +1,56 @@
 -- ============================================================================
--- HomeEye DB 스키마 표준화 & 보안/이력 테이블 보강 마이그레이션 스크립트
+-- HomeEye DB 표준 스키마 (암호학적 난수 기반 불투명 CHAR(36) PK/FK 적용)
 -- 대상 DB: MySQL 8+ / 9+ (homeeye)
+-- - 순차 증가 숫자(AUTO_INCREMENT 1, 2, 3...) 완전 제거
+-- - 모든 PK/FK ID는 128비트 SecureRandom 기반 36자리 불투명 식별자(CHAR(36)) 사용
+--   * users.id              : usr_<32-hex>
+--   * user_device.id        : dev_<32-hex>
+--   * device_access_log.id  : log_<32-hex>
+--   * user_refresh_token.id : rtk_<32-hex>
 -- ============================================================================
 
 USE homeeye;
 
 -- ----------------------------------------------------------------------------
--- 1. 기존 테이블(users, user_device) 설계 규칙 개선
---    - 시간 컬럼 정밀도 통일 (DATETIME)
---    - 의미 있는 제약조건/인덱스 명명 규칙 적용
---    - user_device(user_id, device_role) 복합 인덱스 추가
---    - FK ON DELETE CASCADE 정책 명시
+-- 1. users : 사용자 계정 테이블
 -- ----------------------------------------------------------------------------
-
--- 1-1. users.email 유니크 키 명명 정리 (기존 email -> uk_users_email)
---      (이미 정리된 경우 아래 구문은 생략 가능)
-ALTER TABLE users
-    MODIFY COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    MODIFY COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
-
--- 1-2. user_device 시간 정밀도 통일, 컬럼 길이 최적화, 복합 인덱스 및 ON DELETE CASCADE 적용
-ALTER TABLE user_device
-    MODIFY COLUMN device_id VARCHAR(128) COLLATE utf8mb4_unicode_ci NOT NULL,
-    MODIFY COLUMN device_name VARCHAR(100) COLLATE utf8mb4_unicode_ci NOT NULL,
-    MODIFY COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    MODIFY COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
+CREATE TABLE IF NOT EXISTS users (
+    id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+    nickname VARCHAR(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+    email VARCHAR(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+    password VARCHAR(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+    role VARCHAR(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_users_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- 2. [1순위] device_access_log : CCTV 송출·뷰어 접속/중계 전환 보안 감사 이력
+-- 2. user_device : 계정별 등록 카메라/뷰어 기기 테이블
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS user_device (
+    id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+    user_id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+    device_id VARCHAR(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+    device_name VARCHAR(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+    device_role VARCHAR(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_device_device_id (device_id),
+    KEY idx_user_device_user_role (user_id, device_role),
+    CONSTRAINT fk_user_device_user
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 3. device_access_log : CCTV 송출·뷰어 접속/중계 전환 보안 감사 이력
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS device_access_log (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    user_id BIGINT NOT NULL,
-    user_device_id BIGINT NULL,
+    id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+    user_id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+    user_device_id CHAR(36) COLLATE utf8mb4_unicode_ci NULL,
     device_id VARCHAR(128) COLLATE utf8mb4_unicode_ci NOT NULL,
     device_name_snapshot VARCHAR(100) COLLATE utf8mb4_unicode_ci NOT NULL,
     event_type VARCHAR(30) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -49,11 +67,11 @@ CREATE TABLE IF NOT EXISTS device_access_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- 3. [2순위] user_refresh_token : 기기별 리프레시 토큰 및 원격 로그아웃 무효화 관리
+-- 4. user_refresh_token : 기기별 리프레시 토큰 및 원격 로그아웃 무효화 관리
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS user_refresh_token (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    user_id BIGINT NOT NULL,
+    id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+    user_id CHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
     device_id VARCHAR(128) COLLATE utf8mb4_unicode_ci NOT NULL,
     token_hash VARCHAR(64) COLLATE utf8mb4_unicode_ci NOT NULL,
     access_jti VARCHAR(36) COLLATE utf8mb4_unicode_ci NOT NULL,
