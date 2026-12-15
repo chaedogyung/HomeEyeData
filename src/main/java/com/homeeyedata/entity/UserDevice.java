@@ -1,6 +1,7 @@
 package com.homeeyedata.entity;
 
 import com.homeeyedata.constant.DeviceRole;
+import com.homeeyedata.security.SecureIdGenerator;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -32,11 +33,11 @@ import java.time.temporal.ChronoUnit;
 public class UserDevice {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @Column(name = "id", nullable = false, updatable = false, length = 36, columnDefinition = "CHAR(36)")
+    private String id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fk_user_device_user"))
+    @JoinColumn(name = "user_id", nullable = false, columnDefinition = "CHAR(36)", foreignKey = @ForeignKey(name = "fk_user_device_user"))
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Users users;
 
@@ -58,6 +59,9 @@ public class UserDevice {
 
     @PrePersist
     protected void onCreate() {
+        if (this.id == null || this.id.isBlank()) {
+            this.id = SecureIdGenerator.newDevicePk();
+        }
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         this.createdAt = now;
         this.updatedAt = now;
