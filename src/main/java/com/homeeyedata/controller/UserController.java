@@ -1,5 +1,6 @@
 package com.homeeyedata.controller;
 
+import com.homeeyedata.dto.GoogleOAuthLoginDto;
 import com.homeeyedata.dto.RefreshTokenRequestDto;
 import com.homeeyedata.dto.UserLoginDto;
 import com.homeeyedata.dto.UserFormDto;
@@ -8,6 +9,7 @@ import com.homeeyedata.service.UserRefreshTokenService;
 import com.homeeyedata.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +20,9 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,6 +35,9 @@ public class UserController {
     private final PasswordEncoder passwordEncoder;
     private final UserRefreshTokenService userRefreshTokenService;
     private final AuthenticationManager authenticationManager; // 시큐리티 인증 매니저 주입
+
+    @Value("${homeeye.internal-api.secret}")
+    private String internalApiSecret;
 
     @PostMapping(value = "/new")
     public ResponseEntity<?> createUser(@Valid @RequestBody UserFormDto userFormDto, BindingResult bindingResult) {
@@ -83,6 +91,55 @@ public class UserController {
             errorResponse.put("message", "이메일 또는 비밀번호가 일치하지 않습니다.");
             return new ResponseEntity<>(errorResponse, HttpStatus.UNAUTHORIZED);
         }
+    }
+
+    // Google OAuth 로그인/자동회원가입 API (HomeEye BFF 내부 공유 시크릿 검증 필수)
+    @PostMapping("/oauth/google")
+    public ResponseEntity<Map<String, String>> googleOAuthLogin(
+            @RequestHeader(value = "X-HomeEye-Internal-Secret", required = false) String providedSecret,
+            @Valid @RequestBody GoogleOAuthLoginDto dto,
+            BindingResult bindingResult) {
+        if (!isValidInternalSecret(providedSecret)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "내부 인증에 실패했습니다."));
+        }
+        if (bindingResult.hasErrors()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "유효하지 않은 Google 로그인 요청입니다."));
+        }
+
+        try {
+            Users user = userService.findOrCreateGoogleUser(dto.getProviderId(), dto.getEmail(), dto.getNickname());
+            UserRefreshTokenService.TokenPair pair = userRefreshTokenService.issueTokens(
+                    user.getEmail(),
+                    dto.getDeviceId(),
+                    dto.getClientIp()
+            );
+
+            Map<String, String> response = new HashMap<>();
+            response.put("token", pair.accessToken());
+            response.put("refreshToken", pair.refreshToken());
+            response.put("email", user.getEmail());
+            response.put("nickname", user.getNickname());
+            response.put("message", "Google 로그인 성공");
+            return ResponseEntity.ok(response);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    private boolean isValidInternalSecret(String provided) {
+        if (provided == null || internalApiSecret == null || internalApiSecret.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                internalApiSecret.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     // 리프레시 토큰 회전(Rotation) 및 액세스 토큰 재발급 API
