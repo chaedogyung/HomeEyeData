@@ -23,6 +23,9 @@ import java.time.temporal.ChronoUnit;
         name = "users",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_users_email", columnNames = "email")
+        },
+        indexes = {
+                @Index(name = "idx_users_provider_id", columnList = "provider, provider_id")
         }
 )
 @Getter
@@ -46,6 +49,12 @@ public class Users {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;
+
+    @Column(name = "provider", length = 20)
+    private String provider;
+
+    @Column(name = "provider_id", length = 128)
+    private String providerId;
 
     @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "DATETIME")
     private LocalDateTime createdAt; // 가입 일시
@@ -77,7 +86,22 @@ public class Users {
         String password = passwordEncoder.encode(userFormDto.getPassword());
         users.setPassword(password);
         users.setRole(Role.USER);
+        users.setProvider("LOCAL");
 
+        return users;
+    }
+
+    public static Users createGoogleUser(String providerId,
+                                         String email,
+                                         String nickname,
+                                         String encodedRandomPassword) {
+        Users users = new Users();
+        users.setNickname(XssDecode.cleanXss(nickname));
+        users.setEmail(XssDecode.cleanXss(email));
+        users.setPassword(encodedRandomPassword);
+        users.setRole(Role.USER);
+        users.setProvider("GOOGLE");
+        users.setProviderId(providerId);
         return users;
     }
 }
