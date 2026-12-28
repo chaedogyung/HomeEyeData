@@ -4,6 +4,7 @@ import com.homeeyedata.entity.DeviceAccessLog;
 import com.homeeyedata.entity.Users;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -15,4 +16,10 @@ public interface DeviceAccessLogRepository extends JpaRepository<DeviceAccessLog
      * {@code idx_access_log_user_created(user_id, created_at)} 복합 인덱스를 활용합니다.
      */
     List<DeviceAccessLog> findTop30ByUsersOrderByCreatedAtDesc(Users users);
+
+    List<DeviceAccessLog> findTop200ByOrderByCreatedAtDesc();
+
+    List<DeviceAccessLog> findTop10ByOrderByCreatedAtDesc();
+
+    long countByCreatedAtAfter(LocalDateTime since);
 }
