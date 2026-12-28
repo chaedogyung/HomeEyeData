@@ -101,4 +101,23 @@ public class DeviceController {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
     }
+
+    /**
+     * 로그인한 계정에 등록된 특정 기기의 이름(별칭)을 변경합니다.
+     */
+    @PostMapping("/rename")
+    public ResponseEntity<?> renameMyDevice(@RequestBody java.util.Map<String, String> body) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
+            return new ResponseEntity<>("Unauthorized", HttpStatus.UNAUTHORIZED);
+        }
+        String deviceId = body != null ? body.get("deviceId") : null;
+        String deviceName = body != null ? body.get("deviceName") : null;
+        try {
+            DeviceDto updated = deviceService.renameDevice(auth.getName(), deviceId, deviceName);
+            return ResponseEntity.ok(updated);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(java.util.Map.of("message", e.getMessage()));
+        }
+    }
 }
