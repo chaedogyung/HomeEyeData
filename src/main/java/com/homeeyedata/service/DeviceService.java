@@ -91,6 +91,38 @@ public class DeviceService {
         userDeviceRepository.delete(device);
     }
 
+    /**
+     * 로그인한 사용자 소유의 기기 이름(별칭)을 안전하게 변경합니다.
+     */
+    public DeviceDto renameDevice(String email, String deviceId, String rawNewName) {
+        Users users = usersRepository.findByEmail(email);
+        if (users == null) {
+            throw new IllegalArgumentException("사용자를 찾을 수 없습니다.");
+        }
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new IllegalArgumentException("기기 식별자가 필요합니다.");
+        }
+        String cleanName = XssDecode.cleanXss(rawNewName);
+        if (cleanName == null || cleanName.isBlank()) {
+            throw new IllegalArgumentException("변경할 기기 이름을 입력해 주세요.");
+        }
+        if (cleanName.length() > 60) {
+            throw new IllegalArgumentException("기기 이름은 최대 60자까지 입력할 수 있습니다.");
+        }
+
+        UserDevice device = userDeviceRepository.findByDeviceIdAndUsers(deviceId, users)
+                .orElseThrow(() -> new IllegalArgumentException("등록된 기기를 찾을 수 없습니다."));
+        device.setDeviceName(cleanName);
+        userDeviceRepository.save(device);
+
+        DeviceDto dto = new DeviceDto();
+        dto.setDeviceId(device.getDeviceId());
+        dto.setDeviceName(XssDecode.decodeSafe(device.getDeviceName()));
+        dto.setDeviceRole(device.getDeviceRole());
+        dto.setStatus("UNKNOWN");
+        return dto;
+    }
+
     @Transactional(readOnly = true)
     public List<DeviceDto> getUserDevices(String email) {
         Users users = usersRepository.findByEmail(email);
