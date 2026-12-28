@@ -38,6 +38,18 @@ public final class SecureIdGenerator {
         return generate("rtk_");
     }
 
+    public static String newTicketId() {
+        return generate("tkt_");
+    }
+
+    public static String newNoticeId() {
+        return generate("ntc_");
+    }
+
+    public static String newAdminAuditId() {
+        return generate("aud_");
+    }
+
     private static String generate(String prefix) {
         byte[] bytes = new byte[16]; // 128-bit cryptographic entropy
         SECURE_RANDOM.nextBytes(bytes);
