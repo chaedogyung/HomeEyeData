@@ -5,6 +5,9 @@ import com.homeeyedata.dto.RefreshTokenRequestDto;
 import com.homeeyedata.dto.UserLoginDto;
 import com.homeeyedata.dto.UserFormDto;
 import com.homeeyedata.entity.Users;
+import com.homeeyedata.security.LoginAttemptGuard;
+import com.homeeyedata.security.PasswordSecurityValidator;
+import com.homeeyedata.service.AdminDataService;
 import com.homeeyedata.service.UserRefreshTokenService;
 import com.homeeyedata.service.UserService;
 import jakarta.validation.Valid;
@@ -35,6 +38,8 @@ public class UserController {
     private final PasswordEncoder passwordEncoder;
     private final UserRefreshTokenService userRefreshTokenService;
     private final AuthenticationManager authenticationManager; // 시큐리티 인증 매니저 주입
+    private final LoginAttemptGuard loginAttemptGuard;
+    private final AdminDataService adminDataService;
 
     @Value("${homeeye.internal-api.secret}")
     private String internalApiSecret;
@@ -55,28 +60,40 @@ public class UserController {
             return new ResponseEntity<>(errorMap, HttpStatus.BAD_REQUEST);
         }
 
-        // 2. 에러가 없다면 기존의 정상적인 회원가입 로직 실행
+        // 2. 강력한 비밀번호 정책 검증 (초기/단순/유출 취약 비밀번호 차단)
         try {
+            PasswordSecurityValidator.validateOrThrow(userFormDto.getPassword(), userFormDto.getEmail());
             Users users = Users.createUser(userFormDto, passwordEncoder);
             userService.saveUser(users);
 
             return new ResponseEntity<>("회원가입이 성공적으로 완료되었습니다.", HttpStatus.CREATED);
-        } catch (IllegalStateException e) {
+        } catch (IllegalArgumentException | IllegalStateException e) {
             return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
         }
     }
 
-    // 로그인 API (기기별 리프레시 토큰 DB 저장 + jti 연동 액세스 JWT 발급)
+    // 로그인 API (기기별 리프레시 토큰 DB 저장 + jti 연동 액세스 JWT 발급 + 5회 실패 15분 계정/IP 잠금)
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(@RequestBody UserLoginDto loginDto) {
+        String email = loginDto != null && loginDto.getEmail() != null ? loginDto.getEmail().trim() : "";
+        String clientIp = loginDto != null ? loginDto.getClientIp() : null;
+
+        long lockSec = loginAttemptGuard.getRemainingLockSeconds(email, clientIp);
+        if (lockSec > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("message", "로그인 연속 실패로 계정이 일시 잠겼습니다. " + ((lockSec + 59) / 60) + "분 후 다시 시도해 주세요."));
+        }
+
         try {
             Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(loginDto.getEmail(), loginDto.getPassword()));
+                    new UsernamePasswordAuthenticationToken(email, loginDto != null ? loginDto.getPassword() : ""));
+
+            loginAttemptGuard.recordSuccess(email, clientIp);
 
             UserRefreshTokenService.TokenPair pair = userRefreshTokenService.issueTokens(
                     authentication.getName(),
                     loginDto.getDeviceId(),
-                    loginDto.getClientIp()
+                    clientIp
             );
 
             Map<String, String> response = new HashMap<>();
@@ -87,6 +104,13 @@ public class UserController {
             return new ResponseEntity<>(response, HttpStatus.OK);
 
         } catch (AuthenticationException e) {
+            boolean lockedNow = loginAttemptGuard.recordFailure(email, clientIp);
+            if (lockedNow) {
+                adminDataService.recordAudit(email.isBlank() ? "unknown" : email, "LOGIN_LOCKED", "AUTH", email,
+                        "5회 연속 로그인 실패로 15분간 계정/IP 자동 잠금 발동", clientIp);
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(Map.of("message", "5회 연속 로그인 실패로 15분간 로그인이 제한됩니다."));
+            }
             Map<String, String> errorResponse = new HashMap<>();
             errorResponse.put("message", "이메일 또는 비밀번호가 일치하지 않습니다.");
             return new ResponseEntity<>(errorResponse, HttpStatus.UNAUTHORIZED);
