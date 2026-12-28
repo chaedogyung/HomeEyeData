@@ -46,8 +46,8 @@ public class SecurityConfig {
 
                 // 4. HTTP 요청에 대한 권한 설정
                 .authorizeHttpRequests(auth -> auth
-                        // 회원가입, 로그인, 리프레시 토큰 재발급 API는 누구나 접근 가능
-                        .requestMatchers("/users/**").permitAll()
+                        // 회원가입, 로그인, 리프레시 토큰 재발급, 관리자 로그인(내부 시크릿+ADMIN 역할 검증), 공개 공지 API 허용
+                        .requestMatchers("/users/**", "/api/admin/auth/**", "/api/support/notices").permitAll()
                         // 그 외의 API는 인증된 사용자(유효한 JWT 토큰을 가진 사람)만 접근 가능
                         .anyRequest().authenticated()
                 )
