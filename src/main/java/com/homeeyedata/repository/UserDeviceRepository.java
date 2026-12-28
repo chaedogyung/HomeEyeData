@@ -12,4 +12,6 @@ public interface UserDeviceRepository extends JpaRepository<UserDevice, String> 
     List<UserDevice> findByUsersAndDeviceRole(Users users, DeviceRole deviceRole);
     Optional<UserDevice> findByDeviceId(String deviceId);
     Optional<UserDevice> findByDeviceIdAndUsers(String deviceId, Users users);
+    List<UserDevice> findAllByOrderByCreatedAtDesc();
+    long countByDeviceRole(DeviceRole deviceRole);
 }
