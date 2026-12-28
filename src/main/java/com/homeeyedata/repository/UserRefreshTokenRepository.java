@@ -26,4 +26,13 @@ public interface UserRefreshTokenRepository extends JpaRepository<UserRefreshTok
 
     /** 특정 계정의 특정 기기에 발급된 활성 토큰 목록을 조회합니다 (기기별 원격 로그아웃/삭제용). */
     List<UserRefreshToken> findByUsersAndDeviceIdAndRevokedFalse(Users users, String deviceId);
+
+    /** 관리자용: 전체 리프레시 토큰 세션 최신순 조회 */
+    List<UserRefreshToken> findTop200ByOrderByCreatedAtDesc();
+
+    /** 관리자용: 특정 사용자의 전체 리프레시 토큰 세션 조회 */
+    List<UserRefreshToken> findByUsersOrderByCreatedAtDesc(Users users);
+
+    /** 관리자용: 활성 세션 수 집계 */
+    long countByRevokedFalseAndExpiresAtAfter(LocalDateTime now);
 }
